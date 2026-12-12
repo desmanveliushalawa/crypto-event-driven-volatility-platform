@@ -19,6 +19,12 @@ venv/
 Thumbs.db
 .agent/
 .agents/
+.claude/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
 
 # LaTeX Build Temporary Files
 paper/*.aux

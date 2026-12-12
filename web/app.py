@@ -50,6 +50,15 @@ async def add_security_headers(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; "
+        "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+        "font-src 'self' https://fonts.gstatic.com; "
+        "connect-src 'self' ws: wss:; "
+        "img-src 'self' data:;"
+    )
     return response
 
 
@@ -60,13 +69,22 @@ STATIC_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
+_ML_CUTOFF_CACHE: tuple[float | None, float] = (None, 0.2340)
+
+
 def _load_ml_cutoff() -> float:
-    """Membaca ambang klasifikasi ML terbaru dari artefak evaluasi (fallback 0.2340)."""
+    """Membaca ambang klasifikasi ML terbaru dari artefak evaluasi dengan mtime cache (fallback 0.2340)."""
+    global _ML_CUTOFF_CACHE
     eval_path = RESULTS_DIR / "ml_evaluation_summary.json"
     try:
         if eval_path.exists():
+            mtime = eval_path.stat().st_mtime
+            if _ML_CUTOFF_CACHE[0] == mtime:
+                return _ML_CUTOFF_CACHE[1]
             meta = json.loads(eval_path.read_text(encoding="utf-8"))
-            return float(meta["test_metrics"]["LightGBM_Classifier"]["cutoff"])
+            val = float(meta["test_metrics"]["LightGBM_Classifier"]["cutoff"])
+            _ML_CUTOFF_CACHE = (mtime, val)
+            return val
     except Exception as exc:
         logger.debug("Fallback cutoff ML default digunakan (%s)", exc)
     return 0.2340
@@ -206,7 +224,7 @@ async def websocket_endpoint(websocket: WebSocket):
             await websocket.send_json(snap)
             try:
                 msg = await asyncio.wait_for(websocket.receive_text(), timeout=2.0)
-                if msg.strip().upper() in SYMBOLS:
+                if len(msg) <= 64 and msg.strip().upper() in SYMBOLS:
                     current_symbol = msg.strip().upper()
             except asyncio.TimeoutError:
                 pass

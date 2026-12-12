@@ -9,8 +9,10 @@ Pengujian Otomatis Komprehensif:
 """
 
 import os
+import sys
 
-os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
+if sys.platform == "win32":
+    os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 import lightgbm as lgb  # noqa: F401,E402
 
 from datetime import datetime, timedelta, timezone
@@ -879,3 +881,68 @@ def test_producer_live_malformed_ws_routes_to_dlq_without_disconnect(monkeypatch
     assert connect_calls["n"] == 1  # Tidak reconnect meski ada frame rusak
     assert any(t == TOPIC_TRADES_DLQ for t, _k, _v in produced)
     assert any(t == TOPIC_TRADES_RAW for t, _k, _v in produced)
+
+
+def test_api_security_headers_validation_and_db_failure_resilience(monkeypatch):
+    """Memastikan header keamanan HTTP, validasi query, dan fallback 503 saat DB down bekerja."""
+    import web.app as web_app
+
+    client = TestClient(web_app.app)
+
+    # 1. Validasi simbol tidak dikenal -> 400 + security headers hadir
+    resp_bad_sym = client.get("/api/snapshot?symbol=DOGEUSDT&limit=10")
+    assert resp_bad_sym.status_code == 400
+    assert resp_bad_sym.headers.get("X-Content-Type-Options") == "nosniff"
+    assert resp_bad_sym.headers.get("X-Frame-Options") == "DENY"
+    assert "Content-Security-Policy" in resp_bad_sym.headers
+    assert "Permissions-Policy" in resp_bad_sym.headers
+
+    # 2. Validasi batas limit out-of-range -> 422
+    assert client.get("/api/snapshot?symbol=BTCUSDT&limit=0").status_code == 422
+    assert client.get("/api/snapshot?symbol=BTCUSDT&limit=9999").status_code == 422
+
+    # 3. Simulasi DB tidak terjangkau -> 503 terstruktur tanpa traceback
+    def _boom(*_a, **_k):
+        raise RuntimeError("db offline")
+
+    monkeypatch.setattr(web_app, "fetch_latest_snapshot", _boom)
+    resp_503 = client.get("/api/snapshot?symbol=BTCUSDT&limit=5")
+    assert resp_503.status_code == 503
+    body = resp_503.json()
+    assert "error" in body and "traceback" not in json.dumps(body).lower()
+
+    # 4. WebSocket symbol switch + oversize frame guard
+    with client.websocket_connect("/ws") as ws:
+        first_msg = ws.receive_json()
+        assert first_msg["symbol"] == "BTCUSDT"
+        ws.send_text("X" * 200)  # Diabaikan oleh batas 64 karakter
+        second_msg = ws.receive_json()
+        assert second_msg["symbol"] == "BTCUSDT"
+        ws.send_text("ETHUSDT")
+        third_msg = ws.receive_json()
+        assert third_msg["symbol"] == "ETHUSDT"
+
+
+def test_ml_cutoff_mtime_cache_and_fallback(tmp_path, monkeypatch):
+    """Memastikan cache cutoff ML membaca artefak dan aman fallback jika rusak/hilang."""
+    import web.app as web_app
+
+    monkeypatch.setattr(web_app, "RESULTS_DIR", tmp_path)
+    monkeypatch.setattr(web_app, "_ML_CUTOFF_CACHE", (None, 0.2340))
+
+    # File tidak ada -> fallback default
+    assert web_app._load_ml_cutoff() == pytest.approx(0.2340)
+
+    # File valid -> terbaca & ter-cache
+    eval_file = tmp_path / "ml_evaluation_summary.json"
+    eval_file.write_text(
+        json.dumps({"test_metrics": {"LightGBM_Classifier": {"cutoff": 0.3125}}}),
+        encoding="utf-8",
+    )
+    assert web_app._load_ml_cutoff() == pytest.approx(0.3125)
+    assert web_app._load_ml_cutoff() == pytest.approx(0.3125)
+
+    # File korup -> fallback aman
+    eval_file.write_text("{invalid json", encoding="utf-8")
+    monkeypatch.setattr(web_app, "_ML_CUTOFF_CACHE", (None, 0.2340))
+    assert web_app._load_ml_cutoff() == pytest.approx(0.2340)

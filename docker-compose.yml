@@ -12,7 +12,7 @@ services:
       - pg_data:/var/lib/postgresql/data
       - ./infra/postgres/init-dbs.sql:/docker-entrypoint-initdb.d/init-dbs.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U crypto_user -d crypto_stream"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-crypto_user} -d $${POSTGRES_DB:-crypto_stream}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -105,6 +105,8 @@ services:
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER:-crypto_user}:${POSTGRES_PASSWORD:-crypto_pass}@postgres:5432/airflow
       AIRFLOW__CORE__LOAD_EXAMPLES: "False"
       AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_SECRET_KEY:-crypto-stream-dev-key}
+      AIRFLOW_ADMIN_USER: ${AIRFLOW_ADMIN_USER:-admin}
+      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:-admin123}
       AIRFLOW_CRYPTO_DB_URL: postgresql+psycopg2://${POSTGRES_USER:-crypto_user}:${POSTGRES_PASSWORD:-crypto_pass}@postgres:5432/crypto_stream
       PYTHONPATH: /opt/airflow/project
     ports:
@@ -114,7 +116,7 @@ services:
       - ./:/opt/airflow/project
     command: >
       bash -c "airflow db migrate &&
-      airflow users create --username admin --password admin --firstname Admin --lastname DE --role Admin --email admin@example.com || true &&
+      airflow users create --username \"$$AIRFLOW_ADMIN_USER\" --password \"$$AIRFLOW_ADMIN_PASSWORD\" --firstname Admin --lastname DE --role Admin --email admin@example.com || true &&
       (airflow scheduler &) &&
       exec airflow webserver"
     mem_limit: 1536m

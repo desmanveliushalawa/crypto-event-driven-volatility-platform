@@ -32,7 +32,7 @@ from src.config import (
     TOPIC_TRADES_RAW,
 )
 from src.database.connection import create_db_engine
-from src.database.models import Base, DataQualityResult, MinuteBar, RawTradeIndex
+from src.database.models import Base
 from src.observability.metrics import start_metrics_server
 from src.reconciliation.daily_reconcile import reconcile_day
 from src.storage.minio_lake import seed_replay_sample_to_minio

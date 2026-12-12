@@ -8,9 +8,12 @@ Protokol Anti-Kebocoran:
 - Metrik utama: PR-AUC, ROC-AUC, F1, POD, FAR, CSI, Brier Score + Random-Label Sanity Check.
 """
 
+import inspect
 import os
+import sys
 
-os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
+if sys.platform == "win32":
+    os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 import lightgbm as lgb  # noqa: E402
 
 import json
@@ -44,7 +47,6 @@ from src.config import (
     PURGE_GAP_MINUTES,
     RESULTS_DIR,
     SPIKE_QUANTILE,
-    TEST_RATIO,
     TRAIN_RATIO,
     VAL_RATIO,
     VOL_HORIZON_MINUTES,
@@ -179,14 +181,17 @@ def train_and_evaluate_ml() -> dict[str, Any]:
             verbose=-1,
             **cfg,
         )
-        clf.fit(
-            X_train,
-            y_train,
-            eval_set=[(X_train, y_train), (X_val, y_val)],
-            eval_names=["train", "val"],
-            eval_metric="average_precision",
-            callbacks=[lgb.early_stopping(stopping_rounds=40, verbose=False)],
-        )
+        fit_kwargs: dict[str, Any] = {
+            "eval_names": ["train", "val"],
+            "eval_metric": "average_precision",
+            "callbacks": [lgb.early_stopping(stopping_rounds=40, verbose=False)],
+        }
+        if "eval_X" in inspect.signature(clf.fit).parameters:
+            fit_kwargs["eval_X"] = (X_train, X_val)
+            fit_kwargs["eval_y"] = (y_train, y_val)
+        else:
+            fit_kwargs["eval_set"] = [(X_train, y_train), (X_val, y_val)]
+        clf.fit(X_train, y_train, **fit_kwargs)
         vp = clf.predict_proba(X_val)[:, 1]
         pr = float(average_precision_score(y_val, vp))
         if pr > best_lgb_prauc:

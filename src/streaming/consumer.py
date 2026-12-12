@@ -8,8 +8,10 @@ Menjamin:
 """
 
 import os
+import sys
 
-os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
+if sys.platform == "win32":
+    os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 import lightgbm as lgb  # noqa: E402
 
 from collections import deque
@@ -20,7 +22,6 @@ import time
 from typing import Any
 
 from confluent_kafka import Consumer, KafkaError, Producer, TopicPartition
-import numpy as np
 import pandas as pd
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
 
@@ -375,7 +376,9 @@ class CryptoStreamConsumer:
 
                 if dups > 0:
                     self.stats["duplicates_suppressed"] += dups
-                    DUPLICATE_EVENTS.labels(symbol=trade_rows[0]["symbol"]).inc(dups)
+                    distinct_syms = {r["symbol"] for r in trade_rows}
+                    dup_label = next(iter(distinct_syms)) if len(distinct_syms) == 1 else "MULTI"
+                    DUPLICATE_EVENTS.labels(symbol=dup_label).inc(dups)
                 self.stats["events_valid_stored"] += inserted
                 self.stats["bars_finalized"] += len(pending_bar_e2e)
                 for sym, e2e_ms in pending_bar_e2e:
@@ -536,6 +539,9 @@ class CryptoStreamConsumer:
                     details_json=json.dumps(sla),
                 ))
                 sess.commit()
+            except SQLAlchemyError as exc:
+                sess.rollback()
+                logger.warning("Worker-%d gagal mencatat ringkasan DQ akhir saat shutdown: %s", self.worker_id, type(exc).__name__)
             finally:
                 sess.close()
         finally:

@@ -9,11 +9,11 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 import json
 import logging
-from pathlib import Path
 import time
 
 import pandas as pd
 import requests
+from requests.adapters import HTTPAdapter
 
 from src.config import BINANCE_REST_BASE, HISTORY_DAYS, RAW_DIR, RESULTS_DIR, SYMBOLS
 
@@ -67,6 +67,9 @@ def fetch_symbol_klines(symbol: str, days: int, end_dt_utc: datetime) -> pd.Data
 
     rows: list[list] = []
     with requests.Session() as session:
+        adapter = HTTPAdapter(pool_connections=12, pool_maxsize=12)
+        session.mount("https://", adapter)
+        session.mount("http://", adapter)
         with ThreadPoolExecutor(max_workers=10) as pool:
             futs = [pool.submit(_fetch_chunk, session, symbol, s, e) for s, e in windows]
             for fut in as_completed(futs):

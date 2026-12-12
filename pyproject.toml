@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "crypto-streaming-volatility-platform"
+version = "1.0.0"
+description = "Event-driven real-time crypto streaming data platform (Redpanda, MinIO, PostgreSQL, Airflow, Prometheus/Grafana) with 5-minute volatility spike detection."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [
+    { name = "Desman Velius Halawa" },
+    { name = "Vania Claresta" },
+    { name = "Zahra Putri Salsabilla" },
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v --strict-markers"
+filterwarnings = [
+    "error::DeprecationWarning:src.*",
+]
+
+[tool.coverage.run]
+source = ["src", "web"]
+omit = [
+    "src/experiments/*",
+]
+
+[tool.coverage.report]
+show_missing = true
+precision = 1
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+exclude = [".git", ".venv", "venv", ".claude", ".agent", ".agents", "paper", "poster"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP"]
+ignore = ["E501", "E402", "B008"]

@@ -19,11 +19,15 @@ jobs:
           python-version: "3.12"
           cache: "pip"
 
-      - name: Install Dependencies
+      - name: Install Dependencies & Linter
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -r requirements.txt ruff
 
-      - name: Run Unit, Contract, Parity, Anti-Leakage, & API Tests
+      - name: Static Lint Check (Ruff)
         run: |
-          pytest -v --cov=src --cov-report=term-missing
+          ruff check src web dags tests
+
+      - name: Run Unit, Contract, Parity, Anti-Leakage, Security, & API Tests
+        run: |
+          pytest -v --cov=src --cov=web --cov-report=term-missing --cov-fail-under=85

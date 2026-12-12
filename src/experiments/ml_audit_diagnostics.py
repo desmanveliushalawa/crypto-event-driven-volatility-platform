@@ -1,8 +1,10 @@
 """Diagnostik statistik offline untuk komponen ML: Block Bootstrap CI, Regime Shift 180 hari, & Permutation Importance."""
 
 import os
+import sys
 
-os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
+if sys.platform == "win32":
+    os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 import lightgbm as lgb  # noqa: E402
 
 import json
@@ -23,7 +25,6 @@ from src.config import (
     PURGE_GAP_MINUTES,
     RESULTS_DIR,
     SPIKE_QUANTILE,
-    TEST_RATIO,
     TRAIN_RATIO,
     VAL_RATIO,
     VOL_HORIZON_MINUTES,
