@@ -39,4 +39,4 @@ exclude = [".git", ".venv", "venv", ".claude", ".agent", ".agents", "paper", "po
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "B", "UP"]
-ignore = ["E501", "E402", "B008"]
+ignore = ["E501", "E402", "B008", "UP045"]

@@ -5,8 +5,8 @@ Thank you for your interest in contributing to the **Real-Time Crypto Streaming 
 ## Development Setup
 
 ```bash
-git clone https://github.com/Desman09/Project-PSD.git
-cd Project-PSD
+git clone https://github.com/desmanveliushalawa/crypto-event-driven-volatility-platform.git
+cd crypto-event-driven-volatility-platform
 cp .env.example .env
 python -m venv .venv
 # Linux/macOS: source .venv/bin/activate

@@ -96,8 +96,8 @@ Chronological split `60% / 20% / 20%` (`Train = 155,499`, `Val = 51,833`, `Test 
 
 ### 1. Clone & Configure Environment
 ```bash
-git clone https://github.com/Desman09/Project-PSD.git
-cd Project-PSD
+git clone https://github.com/desmanveliushalawa/crypto-event-driven-volatility-platform.git
+cd crypto-event-driven-volatility-platform
 cp .env.example .env
 python -m venv .venv
 # Linux/macOS: source .venv/bin/activate
